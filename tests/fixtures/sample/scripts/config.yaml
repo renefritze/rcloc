@@ -1,0 +1,6 @@
+# yaml comment
+key: value
+
+list:
+  - a # inline
+  - b

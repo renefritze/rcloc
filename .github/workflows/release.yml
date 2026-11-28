@@ -1,0 +1,148 @@
+# Builds binary wheels (the rcloc executable packaged with maturin's "bin"
+# bindings) for all major platforms and publishes them to PyPI when a
+# version tag (v*) is pushed.  Publishing uses PyPI trusted publishing:
+# configure the "rcloc" project on pypi.org to trust this repository's
+# release.yml workflow and the "pypi" environment.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - pyproject.toml
+      - Cargo.toml
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      matrix:
+        platform:
+          - { runner: ubuntu-22.04, target: x86_64, manylinux: auto }
+          - { runner: ubuntu-22.04, target: x86, manylinux: auto }
+          - { runner: ubuntu-22.04, target: aarch64, manylinux: auto }
+          - { runner: ubuntu-22.04, target: armv7, manylinux: auto }
+          - { runner: ubuntu-22.04, target: ppc64le, manylinux: auto }
+          - { runner: ubuntu-22.04, target: s390x, manylinux: auto }
+          - { runner: ubuntu-22.04, target: x86_64, manylinux: musllinux_1_2 }
+          - { runner: ubuntu-22.04, target: aarch64, manylinux: musllinux_1_2 }
+          - { runner: ubuntu-22.04, target: armv7, manylinux: musllinux_1_2 }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          manylinux: ${{ matrix.platform.manylinux }}
+          args: --release --locked --out dist
+      - name: Smoke test
+        if: matrix.platform.target == 'x86_64' && matrix.platform.manylinux == 'auto'
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          /tmp/venv/bin/rcloc --version
+          /tmp/venv/bin/rcloc --quiet --no-vcs tests/fixtures/sample
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wheels-linux-${{ matrix.platform.target }}-${{ matrix.platform.manylinux }}
+          path: dist
+
+  windows:
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      matrix:
+        platform:
+          - { runner: windows-latest, target: x64 }
+          - { runner: windows-latest, target: x86 }
+          - { runner: windows-11-arm, target: aarch64 }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          args: --release --locked --out dist
+      - name: Smoke test
+        if: matrix.platform.target == 'x64'
+        shell: bash
+        run: |
+          python -m pip install dist/*.whl
+          rcloc --version
+          rcloc --quiet --no-vcs tests/fixtures/sample
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wheels-windows-${{ matrix.platform.target }}
+          path: dist
+
+  macos:
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      matrix:
+        platform:
+          - { runner: macos-15-intel, target: x86_64 }
+          - { runner: macos-latest, target: aarch64 }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          args: --release --locked --out dist
+      - name: Smoke test
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          /tmp/venv/bin/rcloc --version
+          /tmp/venv/bin/rcloc --quiet --no-vcs tests/fixtures/sample
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wheels-macos-${{ matrix.platform.target }}
+          path: dist
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wheels-sdist
+          path: dist
+
+  publish:
+    name: Publish to PyPI
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos, sdist]
+    environment:
+      name: pypi
+      url: https://pypi.org/p/rcloc
+    permissions:
+      id-token: write
+      attestations: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check that the tag matches the crate version
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          test "v${version}" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != v${version}"; exit 1; }
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - uses: pypa/gh-action-pypi-publish@release/v1
