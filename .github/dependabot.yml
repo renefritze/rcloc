@@ -1,0 +1,37 @@
+# Dependabot version updates for every ecosystem in this repository.
+# https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+
+updates:
+  # Rust crates (Cargo.toml / Cargo.lock).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      cargo:
+        update-types: [minor, patch]
+
+  # Actions used by .github/workflows/*.yml.  For workflows onboarded to
+  # .github/workflows/actions.lock, Dependabot regenerates the matching
+  # lockfile entries in the same pull request.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  # Python packaging metadata (pyproject.toml build-system requirements,
+  # i.e. maturin).
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
