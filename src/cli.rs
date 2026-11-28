@@ -450,6 +450,16 @@ pub fn long_usage() -> String {
                              match <regex>.
    --skip-archive=<regex>    Ignore inputs ending in <regex>.
 
+ Diff Options
+   --diff <set1> <set2>      Compute differences in code and comments between
+                             two source trees (or two files): same, modified,
+                             added and removed lines per language.
+   --count-and-diff <s1> <s2>
+                             Count each set, then compute the diff.
+   --diff-alignment=<file>   Write the file pairs that were compared to <file>.
+   --ignore-case             Ignore case changes within lines (with --diff).
+   --ignore-whitespace       Ignore whitespace changes (with --diff).
+
  Special Options
    --tui, --interactive      Browse the source tree interactively (ncdu-like)
                              with per-directory line counts.

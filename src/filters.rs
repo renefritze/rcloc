@@ -1371,8 +1371,28 @@ impl Pipeline {
             };
         }
         let mut total = lines.len() as i64;
-        // rm_blanks
-        let lines = if self.is_cobol {
+        let lines = self.rm_blanks(lines);
+        let blank = total - lines.len() as i64;
+        let mut code = self.rm_comments(lines, o, file);
+        if !ignore.is_empty() {
+            let before = code.len();
+            code.retain(|l| !ignore.iter().any(|r| r.is_match(l).unwrap_or(false)));
+            total -= (before - code.len()) as i64;
+        }
+        let comment = total - blank - code.len() as i64;
+        (
+            Counts {
+                blank: blank.max(0) as u64,
+                comment: comment.max(0) as u64,
+                code: code.len() as u64,
+            },
+            code,
+        )
+    }
+
+    /// cloc's rm_blanks (COBOL, X++ and line-continuation aware).
+    fn rm_blanks(&self, lines: Vec<String>) -> Vec<String> {
+        if self.is_cobol {
             remove_cobol_blanks(lines)
         } else if self.is_xpp {
             let r = perlre::re(r"^\s*#?\s*$");
@@ -1391,23 +1411,24 @@ impl Pipeline {
             }
         } else {
             remove_blank_2re(lines, self.eol.as_deref())
-        };
-        let blank = total - lines.len() as i64;
-        let mut code = self.rm_comments(lines, o, file);
-        if !ignore.is_empty() {
-            let before = code.len();
-            code.retain(|l| !ignore.iter().any(|r| r.is_match(l).unwrap_or(false)));
-            total -= (before - code.len()) as i64;
         }
-        let comment = total - blank - code.len() as i64;
-        (
-            Counts {
-                blank: blank.max(0) as u64,
-                comment: comment.max(0) as u64,
-                code: code.len() as u64,
-            },
-            code,
-        )
+    }
+
+    /// For --diff: the blank-free lines and the code lines that survive the
+    /// comment filters, both without trailing newlines.
+    pub fn blank_free_and_code(
+        &self,
+        lines: Vec<String>,
+        o: &FilterOpts,
+        file: &Path,
+    ) -> (Vec<String>, Vec<String>) {
+        let nb = self.rm_blanks(lines);
+        let orig: Vec<String> = nb
+            .iter()
+            .map(|l| l.strip_suffix('\n').unwrap_or(l).to_string())
+            .collect();
+        let code = self.rm_comments(nb, o, file);
+        (orig, code)
     }
 
     fn rm_comments(&self, lines: Vec<String>, o: &FilterOpts, file: &Path) -> Vec<String> {

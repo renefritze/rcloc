@@ -6,6 +6,7 @@
 
 mod classify;
 mod cli;
+mod diff;
 mod discover;
 mod engine;
 mod filters;
@@ -256,12 +257,9 @@ fn main() {
         return;
     }
     for unsupported in [
-        "diff",
-        "count-and-diff",
         "sum-reports",
         "sql",
         "html",
-        "diff-list-file",
         "git-diff-rel",
         "git-diff-all",
         "use-sloccount",
@@ -413,8 +411,181 @@ fn main() {
         return;
     }
 
+    let ctx = Ctx {
+        a: &a,
+        db: &db,
+        vcs: &vcs,
+        dopts: &dopts,
+        eopts: &eopts,
+        quiet,
+        stdout_tty,
+        report_file,
+    };
+    if a.flag("diff") || a.flag("count-and-diff") {
+        if inputs.len() != 2 {
+            die(&format!(
+                "--diff requires two arguments; got {}",
+                inputs.len()
+            ));
+        }
+        if inputs[0] == inputs[1] {
+            die("--diff arguments are identical; nothing done");
+        }
+        if a.flag("count-and-diff") {
+            for inp in &inputs {
+                println!("{}::", inp);
+                count_mode(&ctx, std::slice::from_ref(inp));
+                println!();
+            }
+            println!("diff {} {}::", inputs[0], inputs[1]);
+        }
+        diff_mode(&ctx, &inputs);
+        return;
+    }
+    count_mode(&ctx, &inputs);
+}
+
+struct Ctx<'a> {
+    a: &'a Args,
+    db: &'a LangDb,
+    vcs: &'a VcsMode,
+    dopts: &'a DiscoverOpts,
+    eopts: &'a EngineOpts,
+    quiet: bool,
+    stdout_tty: bool,
+    report_file: Option<String>,
+}
+
+fn output_styles(a: &Args) -> Vec<Style> {
+    let mut styles: Vec<Style> = Vec::new();
+    for (flag, st) in [
+        ("csv", Style::Csv),
+        ("json", Style::Json),
+        ("md", Style::Md),
+        ("xml", Style::Xml),
+        ("yaml", Style::Yaml),
+    ] {
+        if a.flag(flag)
+            || (flag == "csv" && a.has("csv-delimiter"))
+            || (flag == "xml" && a.has("xsl"))
+        {
+            styles.push(st);
+        }
+    }
+    if styles.is_empty() {
+        styles.push(Style::Txt);
+    }
+    styles
+}
+
+fn report_opts(a: &Args, report_file: &Option<String>) -> ReportOpts {
+    let by_pct = if a.flag("percent") {
+        "t".to_string()
+    } else {
+        a.str("by-percent").unwrap_or("").to_lowercase()
+    };
+    if !by_pct.is_empty() && !["c", "cm", "cb", "cmb", "t"].contains(&by_pct.as_str()) {
+        die("--by-percent must be either 'c', 'cm', 'cb', 'cmb', or 't'");
+    }
+    ReportOpts {
+        opt_3: a.flag("3"),
+        by_percent: by_pct,
+        total: a.flag("total"),
+        hide_rate: a.flag("hide-rate"),
+        sum_one: a.flag("sum-one"),
+        by_file_by_lang: a.flag("by-file-by-lang"),
+        csv_delimiter: a.str("csv-delimiter").map(|s| s.to_string()),
+        report_file: report_file.clone(),
+        xsl: a.str("xsl").map(|s| {
+            if s == "1" {
+                "cloc.xsl".to_string()
+            } else {
+                s.to_string()
+            }
+        }),
+    }
+}
+
+fn emit(ctx: &Ctx, style: Style, n_styles: usize, out: &[String]) {
+    match &ctx.report_file {
+        Some(f) => {
+            let mut name = f.clone();
+            if n_styles > 1 && !f.ends_with(&format!(".{}", style.ext())) {
+                name = format!("{}.{}", f, style.ext());
+            }
+            write_list(Some(&name), out);
+            if !ctx.quiet {
+                println!("Wrote {}", name);
+            }
+        }
+        None => {
+            let mut so = std::io::stdout().lock();
+            if !ctx.quiet {
+                let _ = writeln!(so);
+            }
+            let _ = writeln!(so, "{}", out.join("\n"));
+        }
+    }
+}
+
+fn diff_mode(ctx: &Ctx, inputs: &[String]) {
+    let a = ctx.a;
     let start = Instant::now();
-    let mut found = discover::discover(&inputs, &vcs, &dopts);
+    let fl = discover::discover(&inputs[..1], ctx.vcs, ctx.dopts);
+    let fr = discover::discover(&inputs[1..], ctx.vcs, ctx.dopts);
+    if !ctx.quiet {
+        let (n, s) = plural(fl.files.len() + fr.files.len());
+        println!("{:8} text file{}.", n, s);
+    }
+    let dopts = diff::DiffOpts {
+        ignore_whitespace: a.flag("ignore-whitespace"),
+        ignore_case: a.flag("ignore-case"),
+    };
+    let res = diff::run(fl.files, fr.files, ctx.db, ctx.eopts, &dopts);
+    let mut ignored = fl.ignored;
+    ignored.extend(fr.ignored);
+    ignored.extend(res.ignored.clone());
+    if !ctx.quiet {
+        let (n, s) = plural(ignored.len());
+        println!("{:8} file{} ignored.", n, s);
+    }
+    if let Some(p) = a.str("ignored") {
+        let sep = a.str("csv-delimiter").unwrap_or(": ");
+        let lines: Vec<String> = ignored
+            .iter()
+            .map(|(f, w)| format!("{}{} {}", f, sep, w))
+            .collect();
+        write_list(Some(p), &lines);
+    }
+    if let Some(p) = a.str("diff-alignment") {
+        let mut lines = res.alignment.clone();
+        lines.sort();
+        write_list(Some(p), &lines);
+    }
+    let elapsed = start.elapsed().as_secs_f64();
+    let ropts = report_opts(a, &ctx.report_file);
+    let by_file = a.flag("by-file") || a.flag("by-file-by-lang");
+    let styles = output_styles(a);
+    let n = styles.len();
+    for st in styles {
+        let out = diff::report(&res, by_file, st, elapsed, &ropts);
+        emit(ctx, st, n, &out);
+    }
+}
+
+fn count_mode(ctx: &Ctx, inputs: &[String]) {
+    let a = ctx.a;
+    let (db, vcs, dopts, eopts, quiet, stdout_tty) = (
+        ctx.db,
+        ctx.vcs,
+        ctx.dopts,
+        ctx.eopts,
+        ctx.quiet,
+        ctx.stdout_tty,
+    );
+    let report_file = &ctx.report_file;
+    let start = Instant::now();
+    let mut found = discover::discover(inputs, vcs, dopts);
     if let Some(ex) = a.str("exclude-list-file") {
         let list = discover::read_list_file(ex).unwrap_or_else(|e| die(&e));
         let norm = |s: &str| s.trim_start_matches("./").trim_end_matches('/').to_string();
@@ -457,7 +628,7 @@ fn main() {
     } else {
         None
     };
-    let res = engine::run(std::mem::take(&mut found.files), &db, &eopts, pr);
+    let res = engine::run(std::mem::take(&mut found.files), db, eopts, pr);
     if !quiet {
         let (n, s) = plural(res.n_unique);
         println!("{:8} unique file{}.                              ", n, s);
@@ -503,24 +674,7 @@ fn main() {
     }
 
     // ---- reports
-    let mut styles: Vec<Style> = Vec::new();
-    for (flag, st) in [
-        ("csv", Style::Csv),
-        ("json", Style::Json),
-        ("md", Style::Md),
-        ("xml", Style::Xml),
-        ("yaml", Style::Yaml),
-    ] {
-        if a.flag(flag)
-            || (flag == "csv" && a.has("csv-delimiter"))
-            || (flag == "xml" && a.has("xsl"))
-        {
-            styles.push(st);
-        }
-    }
-    if styles.is_empty() {
-        styles.push(Style::Txt);
-    }
+    let styles = output_styles(a);
     if res.by_lang.is_empty() {
         let line = if a.flag("json") {
             Some("{}")
@@ -537,33 +691,9 @@ fn main() {
         }
         return;
     }
-    let by_pct = if a.flag("percent") {
-        "t".to_string()
-    } else {
-        a.str("by-percent").unwrap_or("").to_lowercase()
-    };
-    if !by_pct.is_empty() && !["c", "cm", "cb", "cmb", "t"].contains(&by_pct.as_str()) {
-        die("--by-percent must be either 'c', 'cm', 'cb', 'cmb', or 't'");
-    }
     let by_file_by_lang = a.flag("by-file-by-lang");
     let by_file = a.flag("by-file") || by_file_by_lang;
-    let ropts = ReportOpts {
-        opt_3: a.flag("3"),
-        by_percent: by_pct,
-        total: a.flag("total"),
-        hide_rate: a.flag("hide-rate"),
-        sum_one: a.flag("sum-one"),
-        by_file_by_lang,
-        csv_delimiter: a.str("csv-delimiter").map(|s| s.to_string()),
-        report_file: report_file.clone(),
-        xsl: a.str("xsl").map(|s| {
-            if s == "1" {
-                "cloc.xsl".to_string()
-            } else {
-                s.to_string()
-            }
-        }),
-    };
+    let ropts = report_opts(a, report_file);
     let file_rows: Vec<Row> = res
         .files
         .iter()
@@ -601,24 +731,6 @@ fn main() {
         } else {
             out.extend(rep.generate(elapsed, ReportType::ByLanguage, &lang_rows, st, &ropts));
         }
-        match &report_file {
-            Some(f) => {
-                let mut name = f.clone();
-                if n_styles > 1 && !f.ends_with(&format!(".{}", st.ext())) {
-                    name = format!("{}.{}", f, st.ext());
-                }
-                write_list(Some(&name), &out);
-                if !quiet {
-                    println!("Wrote {}", name);
-                }
-            }
-            None => {
-                let mut so = std::io::stdout().lock();
-                if !quiet {
-                    let _ = writeln!(so);
-                }
-                let _ = writeln!(so, "{}", out.join("\n"));
-            }
-        }
+        emit(ctx, st, n_styles, &out);
     }
 }

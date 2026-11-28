@@ -79,12 +79,15 @@ fn md5_of(path: &str) -> Option<[u8; 16]> {
 /// A progress callback: (phase, done, total).
 pub type Progress<'a> = &'a (dyn Fn(&str, usize, usize) + Sync);
 
-pub fn run(
+/// Classification, duplicate removal and content filters.  Returns the
+/// partially filled result (ignored files, unique files) and the language
+/// of every unique file.
+pub fn prepare(
     files: Vec<String>,
     db: &LangDb,
     o: &EngineOpts,
     progress: Option<Progress>,
-) -> RunResult {
+) -> (RunResult, HashMap<String, String>) {
     let mut res = RunResult::default();
     let total = files.len();
     let done = std::sync::atomic::AtomicUsize::new(0);
@@ -194,10 +197,28 @@ pub fn run(
     }
     unique.sort();
     res.n_unique = unique.len();
-    res.unique = unique.clone();
+    res.unique = unique;
+    (res, language)
+}
 
-    // count
-    done.store(0, std::sync::atomic::Ordering::Relaxed);
+pub fn run(
+    files: Vec<String>,
+    db: &LangDb,
+    o: &EngineOpts,
+    progress: Option<Progress>,
+) -> RunResult {
+    let (mut res, language) = prepare(files, db, o, progress);
+    let unique = res.unique.clone();
+    let total = unique.len();
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let tick = |phase: &str| {
+        if let Some(p) = progress {
+            let d = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            if d % 64 == 0 || d == total {
+                p(phase, d, total);
+            }
+        }
+    };
     let counted: Vec<Result<FileResult, (String, String)>> = unique
         .into_par_iter()
         .map(|f| {
@@ -222,7 +243,7 @@ pub fn run(
     res
 }
 
-fn count_one(
+pub fn count_one(
     f: &str,
     lang: &str,
     db: &LangDb,
