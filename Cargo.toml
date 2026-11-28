@@ -1,0 +1,29 @@
+[package]
+name = "rcloc"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A fast Rust re-implementation of cloc (count lines of code) with an ncdu-like interactive tree browser"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/renefritze/rcloc-gui"
+readme = "README.md"
+keywords = ["cloc", "sloc", "loc", "line-counter", "tui"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = [".github/"]
+
+[dependencies]
+fancy-regex = "0.20.2"
+ignore = "0.4.35"
+md-5 = "0.11.0"
+ratatui = "0.30.2"
+rayon = "1.12.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[dev-dependencies]
+serde_json = "1.0.154"

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "rcloc"
+description = "A fast Rust re-implementation of cloc (count lines of code) with an ncdu-like interactive tree browser"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.8"
+keywords = ["cloc", "sloc", "loc", "lines of code", "tui"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Console :: Curses",
+    "Intended Audience :: Developers",
+    "Programming Language :: Rust",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/renefritze/rcloc-gui"
+Issues = "https://github.com/renefritze/rcloc-gui/issues"
+
+[tool.maturin]
+bindings = "bin"
+strip = true

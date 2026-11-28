@@ -1,0 +1,20 @@
+Rust,sample/src/nested/lib.rs,1,4,8
+C++,sample/src/util.cpp,1,3,7
+HTML,sample/web/index.html,0,4,7
+C,sample/src/nested/dup.c,1,2,6
+Python,sample/src/nested/app.py,3,4,5
+Bourne Shell,sample/scripts/build.sh,1,1,4
+YAML,sample/scripts/config.yaml,1,1,4
+Ruby,sample/scripts/deploy.rb,1,4,4
+JSON,sample/src/data.json,1,0,4
+Fortran 90,sample/src/prog.f90,1,1,4
+Objective-C,sample/src/thing.m,0,1,4
+JavaScript,sample/web/app.js,1,4,4
+Markdown,sample/docs/README.md,2,1,3
+SQL,sample/scripts/query.sql,1,3,3
+Perl,sample/scripts/tool,0,1,3
+make,sample/src/Makefile,1,1,3
+Haskell,sample/src/calc.hs,0,3,3
+Lua,sample/src/mod.lua,0,3,2
+CSS,sample/web/style.css,1,1,2
+SUM,,17,42,80
