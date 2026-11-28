@@ -460,6 +460,12 @@ pub fn discover(inputs: &[String], vcs: &VcsMode, o: &DiscoverOpts) -> Found {
         };
         match listed {
             Some((list, how)) => {
+                if list.is_empty() && matches!(vcs, VcsMode::Auto) {
+                    eprintln!(
+                        "rcloc: {} is inside a {} checkout but has no tracked files; use --no-vcs to count it anyway",
+                        dir, how
+                    );
+                }
                 found.vcs_used.push((dir.clone(), how));
                 for f in list {
                     let f = f.strip_prefix("./").unwrap_or(&f).to_string();
