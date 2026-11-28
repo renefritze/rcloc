@@ -20,4 +20,21 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Generate lockfile (temporary bootstrap step)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension install github/gh-actions-lock --pin v0.5.1
+          gh actions-lock
+          echo '=== BEGIN actions.lock'
+          cat .github/workflows/actions.lock
+          echo '=== END actions.lock'
+          echo '=== BEGIN diff'
+          git diff
+          echo '=== END diff'
+          echo '=== BEGIN tarball'
+          tar czf - .github/workflows | base64 -w0
+          echo
+          echo '=== END tarball'
+          sha256sum .github/workflows/*
       - uses: github/gh-actions-lock@verify/v0.5.1
