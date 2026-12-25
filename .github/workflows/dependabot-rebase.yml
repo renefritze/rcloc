@@ -1,0 +1,41 @@
+# Manually triggered: comments "@dependabot rebase" on open Dependabot PRs.
+#
+# Dependabot ignores commands from github-actions[bot], so the comment has to
+# come from a user with push access.  Create a fine-grained personal access
+# token limited to this repository with "Pull requests: read and write" and
+# save it as the Actions secret DEPENDABOT_REBASE_TOKEN.
+name: Rebase Dependabot PRs
+
+on:
+  workflow_dispatch:
+    inputs:
+      prs:
+        description: PR numbers separated by spaces (empty = all open Dependabot PRs)
+        required: false
+        default: ''
+
+permissions: {}
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment on Dependabot PRs
+        env:
+          GH_TOKEN: ${{ secrets.DEPENDABOT_REBASE_TOKEN }}
+          REPO: ${{ github.repository }}
+          PRS: ${{ inputs.prs }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret DEPENDABOT_REBASE_TOKEN is not set (see the comment at the top of this workflow)"
+            exit 1
+          fi
+          open=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.user.login == "dependabot[bot]") | .number')
+          for pr in ${PRS:-$open}; do
+            if ! grep -qxF -- "$pr" <<<"$open"; then
+              echo "::error::$pr is not an open Dependabot PR"
+              exit 1
+            fi
+            gh api "repos/$REPO/issues/$pr/comments" -f body='@dependabot rebase' --jq .html_url
+          done

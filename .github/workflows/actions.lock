@@ -9,6 +9,7 @@ workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@v6.1.0'
         - 'swatinem/rust-cache@v2.9.3'
+    '.github/workflows/dependabot-rebase.yml': []
     '.github/workflows/release.yml':
         - 'actions/attest-build-provenance@v2.4.0'
         - 'actions/checkout@v6.1.0'
