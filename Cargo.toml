@@ -12,7 +12,7 @@ categories = ["command-line-utilities", "development-tools"]
 exclude = [".github/"]
 
 [dependencies]
-fancy-regex = "0.20.2"
+fancy-regex = "0.21.0"
 ignore = "0.4.35"
 md-5 = "0.11.0"
 ratatui = "0.30.2"
